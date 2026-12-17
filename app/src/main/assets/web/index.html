@@ -1,0 +1,64 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;font-family:sans-serif}
+body{background:#ffd6e7;color:#6b1039;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:100vh}
+h1{font-size:22px;color:#d6246e;text-align:center}
+.card{background:#fff5f9;border-radius:28px;padding:14px;box-shadow:inset 0 3px 12px #f3a6c455}
+button,select{border:0;border-radius:18px;font-size:17px;padding:14px;width:100%;background:#fff;color:#8a1650;box-shadow:0 4px 0 #f3a6c4}
+button.go{background:#d6246e;color:#fff;box-shadow:0 4px 0 #99134b}
+button:disabled{opacity:.5}
+#stage{position:relative;border-radius:22px;overflow:hidden;background:#000;display:none}
+video{width:100%;max-height:48vh;display:block}
+#ov{position:absolute;left:6%;right:6%;bottom:12%;text-align:center;font-size:24px;font-weight:800;color:#fff;text-shadow:0 2px 6px #000;line-height:1.5}
+#ov b{color:#ff6fa8;font-weight:800}
+#st{text-align:center;font-size:15px;min-height:22px}
+#list{max-height:30vh;overflow:auto;font-size:15px;line-height:1.8}
+#list div{padding:4px 8px;border-radius:10px}
+#list div.on{background:#ffd6e7}
+</style></head><body>
+<h1>Pinkcap — كابشن وSRT</h1>
+<input type="file" id="f" accept="video/*" hidden>
+<button id="pick">اختار فيديو</button>
+<select id="lang"><option value="ar-EG">عربي (مصري)</option><option value="ar-SA">عربي (فصحى)</option><option value="en-US">English</option></select>
+<div id="stage"><video id="v" controls playsinline></video><div id="ov"></div></div>
+<button class="go" id="go" disabled>اعمل الكابشن</button>
+<div id="st"></div>
+<div class="card" id="box" style="display:none"><div id="list"></div><br><button id="srt">احفظ SRT في Downloads</button></div>
+<script>
+const $=id=>document.getElementById(id);let file,pages=[],asr;
+const st=t=>$('st').textContent=t;
+$('pick').onclick=()=>$('f').click();
+$('f').onchange=e=>{file=e.target.files[0];if(!file)return;$('v').src=URL.createObjectURL(file);$('stage').style.display='block';$('go').disabled=false;$('box').style.display='none';st(file.name)};
+function group(words){
+  const out=[];let cur=[];
+  const flush=()=>{if(cur.length){out.push({start:cur[0].s,end:cur[cur.length-1].e,words:cur});cur=[]}};
+  for(const w of words){
+    if(cur.length&&(w.s-cur[cur.length-1].e>0.8))flush();
+    cur.push(w);
+    if(cur.length>=4||/[.!?؟،,]$/.test(w.t.trim()))flush();
+  }
+  flush();return out;
+}
+const ts=x=>{const h=Math.floor(x/3600),m=Math.floor(x%3600/60),s=Math.floor(x%60),ms=Math.round((x%1)*1000);const p=(n,l=2)=>String(n).padStart(l,'0');return `${p(h)}:${p(m)}:${p(s)},${p(ms,3)}`};
+const srt=ps=>ps.map((p,i)=>`${i+1}\n${ts(p.start)} --> ${ts(p.end)}\n${p.words.map(w=>w.t.trim()).join(' ')}\n`).join('\n');
+$('go').onclick=()=>{$('go').disabled=true;st('بدأت...');Android.transcribe($('lang').value)};
+window.onProg=t=>st(t);
+window.onFail=t=>{st(t);$('go').disabled=false};
+window.onDone=segs=>{
+  const ws=[];
+  for(const g of segs){const t=g.t.trim().split(/\s+/),d=(g.e-g.s)/t.length;t.forEach((x,i)=>ws.push({t:x,s:g.s+i*d,e:g.s+(i+1)*d}))}
+  pages=group(ws);
+  $('list').innerHTML=pages.map((p,i)=>`<div id="p${i}">${p.words.map(w=>w.t.trim()).join(' ')}</div>`).join('');
+  $('box').style.display='block';$('go').disabled=false;st(pages.length?'خلص ✓ شغّل الفيديو':'ماسمعتش كلام واضح');
+};
+$('v').ontimeupdate=()=>{
+  const t=$('v').currentTime;const i=pages.findIndex(p=>t>=p.start&&t<=p.end+0.3);
+  document.querySelectorAll('#list .on').forEach(d=>d.className='');
+  if(i<0){$('ov').innerHTML='';return}
+  $('ov').innerHTML=pages[i].words.map(w=>t>=w.s&&t<=w.e?`<b>${w.t.trim()}</b>`:w.t.trim()).join(' ');
+  const d=$('p'+i);d.className='on';
+};
+$('srt').onclick=()=>window.Android&&Android.save((file.name.replace(/\.[^.]+$/,'')||'video')+'.srt',srt(pages));
+
+</script></body></html>
